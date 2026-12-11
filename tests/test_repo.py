@@ -32,6 +32,11 @@ class Repo(unittest.TestCase):
     def test_scan_exceptions_start_empty(self):
         self.assertEqual(load_yaml(".grype.yaml"), {"ignore": []})
 
+    def test_image_takes_published_os_fixes_and_leaves_no_apt_cache(self):
+        dockerfile = read("app", "Dockerfile")
+        self.assertRegex(dockerfile, r"apt-get update\s*\\\s*&& apt-get upgrade -y")
+        self.assertIn("rm -rf /var/lib/apt/lists/*", dockerfile)
+
     def test_dockerfile_does_not_run_as_root_or_float_on_latest(self):
         dockerfile = read("app", "Dockerfile")
         self.assertRegex(dockerfile, r"(?m)^USER 10001$")
