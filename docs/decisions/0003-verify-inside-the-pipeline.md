@@ -13,3 +13,4 @@ The last step of `publish` runs `scripts/verify.sh`, the same script a consumer 
 - A pipeline that cannot verify its own output goes red before anyone depends on it.
 - The check proves the evidence exists and matches; it cannot prove the pipeline's rules are the right ones. That is what the tests in `tests/test_pipeline.py` are for.
 - The script is shell and needs `cosign` and `gh`; both are present on the pipeline's runner and are the only consumer prerequisites.
+- Each attestation is tried up to three times, 30 and 60 seconds apart. The public Sigstore log sometimes answers HTTP 500, and a release should not fail for that alone. A failure on the third try still fails the job.

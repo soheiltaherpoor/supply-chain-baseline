@@ -101,6 +101,14 @@ class PipelineRules(unittest.TestCase):
                     self.assertIs(step["with"]["fail-build"], True)
                     self.assertIn("severity-cutoff", step["with"])
 
+    def test_each_attestation_is_retried_and_the_last_attempt_fails_the_job(self):
+        attests = [x for x in self.publish["steps"] if x.get("uses", "").startswith("actions/attest")]
+        self.assertEqual(len(attests), 6)
+        final = [x for x in attests if not x.get("continue-on-error")]
+        self.assertEqual(len(final), 2)
+        for step in final:
+            self.assertIn("failure", step["if"])
+
     def test_publish_ends_by_verifying_with_the_signer_identity(self):
         last = self.publish["steps"][-1]
         self.assertIn("verify.sh", last["run"])
