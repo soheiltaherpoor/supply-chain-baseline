@@ -86,6 +86,14 @@ class PipelineRules(unittest.TestCase):
             if "scan-action" in step.get("uses", ""):
                 self.assertIn("digest", step["with"]["image"])
 
+    def test_findings_are_printed_even_when_the_scan_fails(self):
+        for job in self.wf["jobs"].values():
+            steps = job["steps"]
+            scan = step_index(job, "scan-action")
+            self.assertEqual(steps[scan]["id"], "scan")
+            self.assertIn("always()", steps[scan + 1]["if"])
+            self.assertIn("steps.scan.outputs.sarif", steps[scan + 1]["env"]["SARIF"])
+
     def test_scan_blocks_and_has_a_cutoff(self):
         for job in self.wf["jobs"].values():
             for step in job["steps"]:

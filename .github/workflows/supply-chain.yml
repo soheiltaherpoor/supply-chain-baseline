@@ -53,12 +53,20 @@ jobs:
       - name: SBOM gate
         run: python tools/sbomcheck.py sbom.cdx.json --min-components 10 --min-purl-ratio 0.8 --deny-license AGPL-3.0-only --deny-license AGPL-3.0-or-later
       - name: Scan
+        id: scan
         uses: anchore/scan-action@v7.4.3
         with:
           image: ${{ env.IMAGE_NAME }}:scan
           fail-build: true
           severity-cutoff: ${{ env.SCAN_CUTOFF }}
           only-fixed: true
+      - name: Findings
+        if: always() && steps.scan.outcome != 'skipped'
+        env:
+          SARIF: ${{ steps.scan.outputs.sarif }}
+        run: |
+          [ -f "$SARIF" ] || { echo "no scan report to read"; exit 0; }
+          jq -r '(.runs[0].results // [])[] | "\(.ruleId)\t\(.message.text | split("\n")[0])"' "$SARIF" | sort -u | head -80 | tee -a "$GITHUB_STEP_SUMMARY"
 
   publish:
     if: github.event_name != 'pull_request'
@@ -106,12 +114,20 @@ jobs:
       - name: SBOM gate
         run: python tools/sbomcheck.py sbom.cdx.json --min-components 10 --min-purl-ratio 0.8 --deny-license AGPL-3.0-only --deny-license AGPL-3.0-or-later
       - name: Scan
+        id: scan
         uses: anchore/scan-action@v7.4.3
         with:
           image: ${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
           fail-build: true
           severity-cutoff: ${{ env.SCAN_CUTOFF }}
           only-fixed: true
+      - name: Findings
+        if: always() && steps.scan.outcome != 'skipped'
+        env:
+          SARIF: ${{ steps.scan.outputs.sarif }}
+        run: |
+          [ -f "$SARIF" ] || { echo "no scan report to read"; exit 0; }
+          jq -r '(.runs[0].results // [])[] | "\(.ruleId)\t\(.message.text | split("\n")[0])"' "$SARIF" | sort -u | head -80 | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: sigstore/cosign-installer@v4.1.3
       - name: Sign
         env:
