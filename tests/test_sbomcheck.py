@@ -37,6 +37,21 @@ class Check(unittest.TestCase):
         self.assertIn("ghost has no version", problems)
         self.assertIn("ghost has no purl", problems)
 
+    def test_a_few_binaries_without_purl_are_tolerated_below_the_ratio(self):
+        launcher = {"type": "library", "name": "Simple Launcher", "version": "1.0"}
+        doc = bom(*[lib("p%d" % i) for i in range(14)], *[dict(launcher) for _ in range(6)])
+        self.assertEqual(sbomcheck.check(doc, min_purl_ratio=0.7), [])
+        self.assertEqual(sbomcheck.check(doc, min_purl_ratio=0.8), ["Simple Launcher has no purl"] * 6)
+        self.assertEqual(len(sbomcheck.check(doc)), 6)
+
+    def test_a_catalog_that_found_nothing_identifiable_fails_even_at_a_lenient_ratio(self):
+        doc = bom(*[{"type": "library", "name": "x%d" % i, "version": "1"} for i in range(10)])
+        self.assertEqual(len(sbomcheck.check(doc, min_purl_ratio=0.8)), 10)
+
+    def test_a_missing_version_always_fails(self):
+        doc = bom(*[lib("p%d" % i) for i in range(9)], {"type": "library", "name": "ghost", "purl": "pkg:x/ghost"})
+        self.assertEqual(sbomcheck.check(doc, min_purl_ratio=0.5), ["ghost has no version"])
+
     def test_files_and_the_os_need_no_purl(self):
         self.assertEqual(sbomcheck.check(bom({"type": "file", "name": "/etc/x"}, {"type": "operating-system", "name": "debian"})), [])
 
@@ -69,6 +84,9 @@ class Cli(unittest.TestCase):
         self.assertEqual(self.run_cli(json.dumps(bom())), 1)
         self.assertEqual(self.run_cli("not json"), 2)
         self.assertEqual(sbomcheck.main(["/nonexistent/sbom.json"]), 2)
+        doc = json.dumps(bom(lib("a"), lib("b"), {"type": "library", "name": "c", "version": "1"}))
+        self.assertEqual(self.run_cli(doc, "--min-purl-ratio", "0.6"), 0)
+        self.assertEqual(self.run_cli(doc, "--min-purl-ratio", "0.7"), 1)
 
 
 if __name__ == "__main__":

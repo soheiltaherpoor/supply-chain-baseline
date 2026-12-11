@@ -23,7 +23,7 @@ def licence_tokens(component):
     return tokens
 
 
-def check(bom, min_components=1, deny=()):
+def check(bom, min_components=1, deny=(), min_purl_ratio=1.0):
     if not isinstance(bom, dict) or bom.get("bomFormat") != "CycloneDX":
         return ["not a CycloneDX document"]
     problems = []
@@ -33,16 +33,23 @@ def check(bom, min_components=1, deny=()):
     if len(components) < min_components:
         problems.append("%d components, expected at least %d" % (len(components), min_components))
     denied = {d.lower() for d in deny}
+    packages = 0
+    no_purl = []
     for component in components:
         name = component.get("name") or "<unnamed>"
         if not component.get("name"):
             problems.append("a component has no name")
         if component.get("type") not in NOT_PACKAGES:
-            for field in ("version", "purl"):
-                if not component.get(field):
-                    problems.append("%s has no %s" % (name, field))
+            packages += 1
+            if not component.get("version"):
+                problems.append("%s has no version" % name)
+            if not component.get("purl"):
+                no_purl.append(name)
         for token in sorted(licence_tokens(component) & denied):
             problems.append("%s uses denied licence %s" % (name, token))
+    # Binaries such as the .exe launchers inside pip are listed without a purl; a broken catalog has almost none.
+    if packages and (packages - len(no_purl)) / packages < min_purl_ratio:
+        problems.extend("%s has no purl" % name for name in no_purl)
     return problems
 
 
@@ -50,6 +57,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("sbom")
     parser.add_argument("--min-components", type=int, default=1)
+    parser.add_argument("--min-purl-ratio", type=float, default=1.0, help="share of packages that must carry a purl (0 to 1)")
     parser.add_argument("--deny-license", action="append", default=[], metavar="ID")
     args = parser.parse_args(argv)
     try:
@@ -58,7 +66,7 @@ def main(argv=None):
     except (OSError, ValueError) as err:
         print("cannot read %s: %s" % (args.sbom, err), file=sys.stderr)
         return 2
-    problems = check(bom, args.min_components, args.deny_license)
+    problems = check(bom, args.min_components, args.deny_license, args.min_purl_ratio)
     for problem in problems:
         print("FAIL: " + problem)
     if not problems:

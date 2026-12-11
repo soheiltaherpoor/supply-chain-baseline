@@ -45,7 +45,7 @@ The script refuses a tag, because a tag can be moved. [docs/verify.md](docs/veri
 - The SBOM gate and the scan come before signing, and signing and scanning use the pushed digest.
 - The scan blocks (`fail-build: true`) and has a severity cutoff.
 - The last step of `publish` verifies with the signer identity and issuer, never with wildcards or skipped checks.
-- `tools/sbomcheck.py` rejects an SBOM that is empty, has components without a version or purl, or uses a denied licence.
+- `tools/sbomcheck.py` rejects an SBOM that is empty, has packages without a version, has fewer than 80% of its packages identified by a purl, or uses a denied licence.
 
 ## Layout
 

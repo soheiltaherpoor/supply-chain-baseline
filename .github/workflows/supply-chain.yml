@@ -51,7 +51,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: SBOM gate
-        run: python tools/sbomcheck.py sbom.cdx.json --min-components 10 --deny-license AGPL-3.0-only --deny-license AGPL-3.0-or-later
+        run: python tools/sbomcheck.py sbom.cdx.json --min-components 10 --min-purl-ratio 0.8 --deny-license AGPL-3.0-only --deny-license AGPL-3.0-or-later
       - name: Scan
         uses: anchore/scan-action@v7.4.3
         with:
@@ -104,7 +104,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: SBOM gate
-        run: python tools/sbomcheck.py sbom.cdx.json --min-components 10 --deny-license AGPL-3.0-only --deny-license AGPL-3.0-or-later
+        run: python tools/sbomcheck.py sbom.cdx.json --min-components 10 --min-purl-ratio 0.8 --deny-license AGPL-3.0-only --deny-license AGPL-3.0-or-later
       - name: Scan
         uses: anchore/scan-action@v7.4.3
         with:
