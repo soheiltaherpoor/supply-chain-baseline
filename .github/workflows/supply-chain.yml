@@ -128,7 +128,7 @@ jobs:
         run: |
           [ -f "$SARIF" ] || { echo "no scan report to read"; exit 0; }
           jq -r '(.runs[0].results // [])[] | "\(.ruleId)\t\(.message.text | split("\n")[0])"' "$SARIF" | sort -u | head -80 | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: sigstore/cosign-installer@v4.1.3
+      - uses: sigstore/cosign-installer@v4.1.4
       - name: Sign
         env:
           IMAGE_REF: ${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
