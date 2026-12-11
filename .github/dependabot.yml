@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Actions are pinned to exact versions; this keeps the pins moving.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  # The base image tag; a new base image is how most findings get fixed.
+  - package-ecosystem: docker
+    directory: /app
+    schedule:
+      interval: weekly

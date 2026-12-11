@@ -1,0 +1,141 @@
+name: supply-chain
+
+# build-scan runs on every pull request and push: build, SBOM, SBOM gate, scan.
+# publish runs on main and v* tags only: push, SBOM and scan again on the pushed
+# digest, then sign and attest that digest, then verify what was just written.
+# The image name must be lowercase, so this workflow assumes a lowercase owner and repo.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supply-chain-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE_NAME: ghcr.io/${{ github.repository }}
+  # Findings at or above this severity that have a fix stop the pipeline.
+  SCAN_CUTOFF: high
+
+jobs:
+  build-scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v4
+      - name: Build, not pushed
+        uses: docker/build-push-action@v7
+        with:
+          context: app
+          load: true
+          push: false
+          tags: ${{ env.IMAGE_NAME }}:scan
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: SBOM
+        uses: anchore/sbom-action@v0.24.3
+        with:
+          image: ${{ env.IMAGE_NAME }}:scan
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          artifact-name: sbom-scan.cdx.json
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: SBOM gate
+        run: python tools/sbomcheck.py sbom.cdx.json --min-components 10 --deny-license AGPL-3.0-only --deny-license AGPL-3.0-or-later
+      - name: Scan
+        uses: anchore/scan-action@v7.4.3
+        with:
+          image: ${{ env.IMAGE_NAME }}:scan
+          fail-build: true
+          severity-cutoff: ${{ env.SCAN_CUTOFF }}
+          only-fixed: true
+
+  publish:
+    if: github.event_name != 'pull_request'
+    needs: build-scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # The only job that can push images, mint an identity token or write attestations.
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag
+        id: tag
+        run: echo "tag=sha-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: app
+          push: true
+          # Provenance and the SBOM are attested below, from the digest that was pushed.
+          provenance: false
+          sbom: false
+          tags: ${{ env.IMAGE_NAME }}:${{ steps.tag.outputs.tag }}
+          cache-from: type=gha
+      - name: SBOM
+        uses: anchore/sbom-action@v0.24.3
+        with:
+          image: ${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          artifact-name: sbom-published.cdx.json
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: SBOM gate
+        run: python tools/sbomcheck.py sbom.cdx.json --min-components 10 --deny-license AGPL-3.0-only --deny-license AGPL-3.0-or-later
+      - name: Scan
+        uses: anchore/scan-action@v7.4.3
+        with:
+          image: ${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+          fail-build: true
+          severity-cutoff: ${{ env.SCAN_CUTOFF }}
+          only-fixed: true
+      - uses: sigstore/cosign-installer@v4.1.3
+      - name: Sign
+        env:
+          IMAGE_REF: ${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "$IMAGE_REF"
+      - name: Attest provenance
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Attest SBOM
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          predicate-type: https://cyclonedx.org/bom
+          predicate-path: sbom.cdx.json
+          push-to-registry: true
+      - name: Verify what was just published
+        env:
+          IMAGE_REF: ${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+          IDENTITY: https://github.com/${{ github.workflow_ref }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash scripts/verify.sh "$IMAGE_REF" "$IDENTITY" "$GITHUB_REPOSITORY_OWNER"
+          echo "Published \`$IMAGE_REF\`" >> "$GITHUB_STEP_SUMMARY"

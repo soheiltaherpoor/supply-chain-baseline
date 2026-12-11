@@ -1,0 +1,7 @@
+# Grype reads this file on its own. Add an entry only for a finding that is
+# a false positive or cannot be reached, and say why and until when in a
+# comment above it:
+#
+#   # CVE-0000-0000: not reachable, we never call the parser. Review by 2027-03-01.
+#   - vulnerability: CVE-0000-0000
+ignore: []
