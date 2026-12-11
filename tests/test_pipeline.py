@@ -105,7 +105,7 @@ class PipelineRules(unittest.TestCase):
 
     def test_each_attestation_is_retried_and_the_last_attempt_fails_the_job(self):
         attests = [x for x in self.publish["steps"] if x.get("uses", "").startswith("actions/attest")]
-        self.assertEqual(len(attests), 6)
+        self.assertEqual(len(attests), 10)
         final = [x for x in attests if not x.get("continue-on-error")]
         self.assertEqual(len(final), 2)
         for step in final:

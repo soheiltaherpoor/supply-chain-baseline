@@ -3,7 +3,7 @@ name: supply-chain
 # build-scan runs on every pull request and push: build, SBOM, SBOM gate, scan.
 # publish runs on main and v* tags only: push, SBOM and scan again on the pushed
 # digest, then sign and attest that digest, then verify what was just written.
-# Signing and each attestation are tried three times: the public Sigstore log sometimes answers 500.
+# Signing and each attestation are tried up to five times: the public Sigstore log sometimes answers 500.
 # The image name must be lowercase, so this workflow assumes a lowercase owner and repo.
 
 on:
@@ -136,7 +136,7 @@ jobs:
         env:
           IMAGE_REF: ${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
         run: |
-          for attempt in 1 2 3; do
+          for attempt in 1 2 3 4 5; do
             cosign sign --yes "$IMAGE_REF" && exit 0
             echo "sign attempt $attempt failed"
             sleep $((attempt * 30))
@@ -162,11 +162,35 @@ jobs:
           subject-name: ${{ env.IMAGE_NAME }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
-      - name: Wait before retrying provenance again
+      - name: Wait before retrying provenance
         if: steps.prov2.outcome == 'failure'
         run: sleep 60
       - name: Attest provenance (retry 2)
+        id: prov3
         if: steps.prov2.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Wait before retrying provenance
+        if: steps.prov3.outcome == 'failure'
+        run: sleep 120
+      - name: Attest provenance (retry 3)
+        id: prov4
+        if: steps.prov3.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Wait before retrying provenance
+        if: steps.prov4.outcome == 'failure'
+        run: sleep 180
+      - name: Attest provenance (retry 4)
+        if: steps.prov4.outcome == 'failure'
         uses: actions/attest@v4
         with:
           subject-name: ${{ env.IMAGE_NAME }}
@@ -196,11 +220,39 @@ jobs:
           predicate-type: https://cyclonedx.org/bom
           predicate-path: sbom.cdx.json
           push-to-registry: true
-      - name: Wait before retrying SBOM again
+      - name: Wait before retrying SBOM
         if: steps.sbom2.outcome == 'failure'
         run: sleep 60
       - name: Attest SBOM (retry 2)
+        id: sbom3
         if: steps.sbom2.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          predicate-type: https://cyclonedx.org/bom
+          predicate-path: sbom.cdx.json
+          push-to-registry: true
+      - name: Wait before retrying SBOM
+        if: steps.sbom3.outcome == 'failure'
+        run: sleep 120
+      - name: Attest SBOM (retry 3)
+        id: sbom4
+        if: steps.sbom3.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          predicate-type: https://cyclonedx.org/bom
+          predicate-path: sbom.cdx.json
+          push-to-registry: true
+      - name: Wait before retrying SBOM
+        if: steps.sbom4.outcome == 'failure'
+        run: sleep 180
+      - name: Attest SBOM (retry 4)
+        if: steps.sbom4.outcome == 'failure'
         uses: actions/attest@v4
         with:
           subject-name: ${{ env.IMAGE_NAME }}
