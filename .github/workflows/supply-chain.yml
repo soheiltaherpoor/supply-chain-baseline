@@ -3,7 +3,7 @@ name: supply-chain
 # build-scan runs on every pull request and push: build, SBOM, SBOM gate, scan.
 # publish runs on main and v* tags only: push, SBOM and scan again on the pushed
 # digest, then sign and attest that digest, then verify what was just written.
-# Each attestation is tried three times: the public Sigstore log sometimes answers 500.
+# Signing and each attestation are tried three times: the public Sigstore log sometimes answers 500.
 # The image name must be lowercase, so this workflow assumes a lowercase owner and repo.
 
 on:
@@ -135,7 +135,13 @@ jobs:
       - name: Sign
         env:
           IMAGE_REF: ${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
-        run: cosign sign --yes "$IMAGE_REF"
+        run: |
+          for attempt in 1 2 3; do
+            cosign sign --yes "$IMAGE_REF" && exit 0
+            echo "sign attempt $attempt failed"
+            sleep $((attempt * 30))
+          done
+          exit 1
       - name: Attest provenance
         id: prov1
         continue-on-error: true

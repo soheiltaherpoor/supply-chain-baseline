@@ -79,7 +79,9 @@ class PipelineRules(unittest.TestCase):
         self.assertIn("steps.build.outputs.digest", text)
         for step in self.publish["steps"]:
             if "cosign sign" in step.get("run", ""):
-                self.assertRegex(step["run"], r'"\$IMAGE_REF"$')
+                self.assertIn('cosign sign --yes "$IMAGE_REF"', step["run"])
+                self.assertNotIn("IMAGE_NAME", step["run"])
+                self.assertTrue(step["run"].rstrip().endswith("exit 1"))
                 self.assertIn("@", step["env"]["IMAGE_REF"])
                 self.assertIn("digest", step["env"]["IMAGE_REF"])
                 self.assertNotIn("tag", step["env"]["IMAGE_REF"])
